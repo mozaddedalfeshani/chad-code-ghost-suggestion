@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	version    = "0.3.0"
+	version    = "0.3.1"
 	secretName = "openrouter_api_key"
 )
 
@@ -50,6 +50,31 @@ type app struct {
 	keyLoaded        bool
 	apiKeyValue      string
 	warnedMissingKey bool
+	inFlight         int
+	problem          string
+	problemDetail    string
+}
+
+// showStatus sends the status bar item for the current state.
+func (a *app) showStatus() {
+	a.mu.Lock()
+	state := statusState{model: a.settings.model(), busy: a.inFlight > 0, problem: a.problem, detail: a.problemDetail}
+	a.mu.Unlock()
+	a.send(map[string]any{"method": "ui/status", "params": statusItem(state)})
+}
+
+func (a *app) setProblem(problem, detail string) {
+	a.mu.Lock()
+	a.problem, a.problemDetail = problem, detail
+	a.mu.Unlock()
+	a.showStatus()
+}
+
+func (a *app) changeInFlight(delta int) {
+	a.mu.Lock()
+	a.inFlight += delta
+	a.mu.Unlock()
+	a.showStatus()
 }
 
 func (a *app) send(message map[string]any) {
@@ -128,6 +153,7 @@ func (a *app) askForKey() error {
 	a.mu.Lock()
 	a.warnedMissingKey = false
 	a.mu.Unlock()
+	a.setProblem(problemNone, "")
 	a.toast("info", "OpenRouter key saved")
 	return nil
 }
@@ -137,6 +163,7 @@ func (a *app) forgetKey() error {
 		return err
 	}
 	a.setKey("")
+	a.setProblem(problemNoKey, "")
 	a.toast("info", "OpenRouter key removed")
 	return nil
 }
@@ -162,12 +189,32 @@ func (d requestDeps) apiKey() string {
 }
 
 func (d requestDeps) complete(ctx context.Context, apiKey, model string, messages []message, maxTokens int) (string, error) {
-	return defaultOpenRouter.complete(ctx, apiKey, model, messages, maxTokens)
+	a := d.app
+	a.changeInFlight(1)
+	text, err := defaultOpenRouter.complete(ctx, apiKey, model, messages, maxTokens)
+	a.changeInFlight(-1)
+
+	var failure *completeError
+	switch {
+	case err == nil:
+		a.mu.Lock()
+		hadError := a.problem == problemError
+		a.mu.Unlock()
+		if hadError {
+			a.setProblem(problemNone, "")
+		}
+	case errors.As(err, &failure) && failure.badKey:
+		// onBadKey shows it.
+	case ctx.Err() == nil:
+		a.setProblem(problemError, err.Error())
+	}
+	return text, err
 }
 
 func (d requestDeps) onMissingKey() {
 	a := d.app
 	logf(`no API key: run "OpenRouter Ghost: Set API key"`)
+	a.setProblem(problemNoKey, "")
 	a.mu.Lock()
 	alreadyAsked := a.warnedMissingKey
 	a.warnedMissingKey = true
@@ -189,6 +236,7 @@ func (d requestDeps) onBadKey() {
 	a.mu.Lock()
 	a.warnedMissingKey = true
 	a.mu.Unlock()
+	a.setProblem(problemBadKey, "")
 	a.toast("error", `OpenRouter refused the API key. Run "OpenRouter Ghost: Set API key" again.`)
 }
 
@@ -268,6 +316,7 @@ func (a *app) handle(message incoming) {
 		a.respond(message.ID, map[string]any{
 			"name": "openrouter-ghost", "version": version, "api": "1.0", "handles": map[string]any{"cancelRequest": true},
 		})
+		a.showStatus()
 	case "provide/inlineCompletion":
 		a.inlineCompletion(message.ID, message.Params)
 	case "$/cancelRequest":
@@ -286,6 +335,7 @@ func (a *app) handle(message incoming) {
 		a.executeCommand(message.ID, params.Command)
 	case "settings/didChange":
 		a.setSettings(message.Params)
+		a.showStatus()
 	case "shutdown":
 		a.respond(message.ID, nil)
 	case "exit":

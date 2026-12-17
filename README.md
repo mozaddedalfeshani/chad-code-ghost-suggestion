@@ -17,6 +17,8 @@ chad plugin install openrouter-ghost
 Then type in any file: Chad asks once for your OpenRouter API key (get one at openrouter.ai/keys).
 Or run **OpenRouter Ghost: Set API key** from the command palette. `OPENROUTER_API_KEY` in the environment works too.
 
+The status bar shows the model in use (spinner while it thinks, a warning when the key is missing or a request fails); click it to change the model.
+
 Keys: Tab accepts, ⌥\\ asks now, ⌥] / ⌥[ next / previous, Esc dismisses.
 
 For development: clone, build (below), then `chad plugin install . --link` and `:PluginReload` after edits.
