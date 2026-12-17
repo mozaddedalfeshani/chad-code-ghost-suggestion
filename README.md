@@ -17,7 +17,7 @@ chad plugin install openrouter-ghost
 Then type in any file: Chad asks once for your OpenRouter API key (get one at openrouter.ai/keys).
 Or run **OpenRouter Ghost: Set API key** from the command palette. `OPENROUTER_API_KEY` in the environment works too.
 
-The status bar shows the model in use (spinner while it thinks, a warning when the key is missing or a request fails). Click it for a menu: the models (one click switches), **Custom model id…** (any OpenRouter id) and **Turn inline suggestions off / on**. The pick is remembered across projects and restarts; changing `model` in Settings later takes over again. (Chad's own ✦ item next to it only turns suggestions off / on: that's Chad's, a plugin can't change it.)
+The status bar shows the model in use (spinner while it thinks, a warning when the key is missing or a request fails). Click it for a menu: the recommended models (✓ on the one in use, one click switches), **All OpenRouter models…** (every model OpenRouter lists, searchable, loaded from its public model list, plus a custom id) and **Turn inline suggestions off / on**. The pick is remembered across projects and restarts; changing `model` in Settings later takes over again. (Chad's own ✦ item next to it only turns suggestions off / on: that's Chad's, a plugin can't change it.)
 
 Keys: Tab accepts, ⌥\\ asks now, ⌥] / ⌥[ next / previous, Esc dismisses.
 

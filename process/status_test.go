@@ -9,7 +9,7 @@ import (
 func TestStatusShowsTheShortModelName(t *testing.T) {
 	item := statusItem(statusState{model: "qwen/qwen3-coder-30b-a3b-instruct"})
 	assertEqual(t, item["id"].(string), "ghost")
-	assertEqual(t, item["text"].(string), "qwen3-coder-30b-a3b-instruct")
+	assertEqual(t, item["text"].(string), "Qwen3 Coder 30B")
 	assertEqual(t, item["spinner"].(bool), false)
 	if !strings.Contains(item["tooltip"].(string), "qwen/qwen3-coder-30b-a3b-instruct") {
 		t.Error("tooltip should name the full model id")

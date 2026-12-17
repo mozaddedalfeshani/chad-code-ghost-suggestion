@@ -46,7 +46,7 @@ func statusItem(state statusState) map[string]any {
 	}
 	// No command: a click opens the item's status menu (plugin.toml's [[menus]]).
 	return map[string]any{
-		"id": "ghost", "text": shortModel(state.model), "icon": icon, "spinner": state.busy,
+		"id": "ghost", "text": statusText(state.model), "icon": icon, "spinner": state.busy,
 		"tooltip": tooltip,
 	}
 }

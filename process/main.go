@@ -13,12 +13,12 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-
+	"time"
 )
 
 const (
-	version    = "0.4.1"
-	
+	version = "0.4.1"
+
 	secretName = "openrouter_api_key"
 	// pickedModelKey is where Chad keeps the model chosen in the picker (every project).
 	pickedModelKey = "picked_model"
@@ -53,6 +53,9 @@ type app struct {
 	mu               sync.Mutex
 	settings         settings
 	pickedModel      string // chosen in the picker; wins over settings.model() when set
+	shownModel       string // last model told to Chad as the `model` context key
+	catalog          []remoteModel
+	catalogAt        time.Time
 	keyLoaded        bool
 	apiKeyValue      string
 	warnedMissingKey bool
@@ -65,7 +68,13 @@ type app struct {
 func (a *app) showStatus() {
 	a.mu.Lock()
 	state := statusState{model: resolveModel(a.pickedModel, a.settings), busy: a.inFlight > 0, problem: a.problem, detail: a.problemDetail}
+	modelChanged := state.model != a.shownModel
+	a.shownModel = state.model
 	a.mu.Unlock()
+	if modelChanged {
+		// The status menu's ✓ follows it (plugin.toml's [[contexts]] model).
+		a.send(map[string]any{"method": "context/set", "params": map[string]any{"key": "model", "value": state.model}})
+	}
 	a.send(map[string]any{"method": "ui/status", "params": statusItem(state)})
 }
 
@@ -316,10 +325,34 @@ func (a *app) savePickedModel(model string) error {
 }
 
 // pickModel opens the model picker (the status item's click).
+// catalogFor is how long OpenRouter's model list is reused before it's asked again.
+const catalogFor = 30 * time.Minute
+
+// allModels is OpenRouter's model list (kept catalogFor); nil when it can't be read,
+// and the picker then offers the presets and a custom id.
+func (a *app) allModels() []remoteModel {
+	a.mu.Lock()
+	if a.catalog != nil && time.Since(a.catalogAt) < catalogFor {
+		defer a.mu.Unlock()
+		return a.catalog
+	}
+	a.mu.Unlock()
+	models, err := fetchModels(context.Background(), modelsEndpoint, 10*time.Second)
+	if err != nil {
+		logf("model list: %v", err)
+		a.toast("warning", "Couldn't load OpenRouter's model list: showing the recommended ones")
+		return nil
+	}
+	a.mu.Lock()
+	a.catalog, a.catalogAt = models, time.Now()
+	a.mu.Unlock()
+	return models
+}
+
 func (a *app) pickModel() error {
 	current := a.effectiveSettings().model()
 	reply, err := a.request("picker/open", map[string]any{
-		"title": "OpenRouter model", "placeholder": "Filter models", "keepOrder": true, "items": modelPickItems(current),
+		"title": "OpenRouter model", "placeholder": "Search all OpenRouter models", "keepOrder": true, "items": modelPickItems(current, a.allModels()),
 	})
 	if err != nil {
 		return err

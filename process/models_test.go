@@ -8,7 +8,7 @@ import (
 )
 
 func TestPickerListsThePresetsThenCustom(t *testing.T) {
-	items := modelPickItems("mistralai/codestral-2508")
+	items := modelPickItems("mistralai/codestral-2508", nil)
 	assertEqual(t, len(items), len(presetModels)+1)
 	for i, preset := range presetModels {
 		assertEqual(t, items[i]["value"].(string), preset.id)
@@ -19,7 +19,7 @@ func TestPickerListsThePresetsThenCustom(t *testing.T) {
 }
 
 func TestPickerMarksTheModelInUse(t *testing.T) {
-	items := modelPickItems("mistralai/codestral-2508")
+	items := modelPickItems("mistralai/codestral-2508", nil)
 	for _, item := range items {
 		inUse := strings.Contains(item["detail"].(string), "in use")
 		assertEqual(t, inUse, item["value"] == "mistralai/codestral-2508")
@@ -27,7 +27,7 @@ func TestPickerMarksTheModelInUse(t *testing.T) {
 }
 
 func TestPickerShowsACustomModelInUseOnTheCustomRow(t *testing.T) {
-	items := modelPickItems("anthropic/claude-sonnet-5.5")
+	items := modelPickItems("anthropic/claude-sonnet-5.5", nil)
 	last := items[len(items)-1]
 	if !strings.Contains(last["detail"].(string), "anthropic/claude-sonnet-5.5") {
 		t.Errorf("custom row should name the custom model in use, got %q", last["detail"])
@@ -130,5 +130,45 @@ func TestPresetsMatchTheManifestChoices(t *testing.T) {
 	assertEqual(t, strings.Join(presets, ","), strings.Join(ids, ","))
 	if !strings.Contains(string(manifest), `id = "openrouter-ghost.pick_model"`) {
 		t.Error("plugin.toml should declare the pick_model command")
+	}
+}
+
+// The status bar is shared: a preset shows its short name, any other id is
+// cut so a narrow window still has room.
+func TestStatusTextIsShort(t *testing.T) {
+	assertEqual(t, statusText("qwen/qwen3-coder-30b-a3b-instruct"), "Qwen3 Coder 30B")
+	assertEqual(t, statusText("mistralai/codestral-2508"), "Codestral")
+	assertEqual(t, statusText("openai/gpt-4o:free"), "gpt-4o:free")
+	long := statusText("someone/an-extremely-long-model-name-that-goes-on-and-on")
+	if n := len([]rune(long)); n > maxStatusRunes || !strings.HasSuffix(long, "…") {
+		t.Errorf("long ids should be cut to %d runes with …, got %q (%d)", maxStatusRunes, long, n)
+	}
+	for _, preset := range presetModels {
+		if n := len([]rune(preset.name)); n > maxStatusRunes {
+			t.Errorf("%s: name %q is longer than %d", preset.id, preset.name, maxStatusRunes)
+		}
+	}
+}
+
+// Each preset is in the menu twice: "✓ name" while it's in use, "name" otherwise.
+func TestManifestMenuMarksTheModelInUse(t *testing.T) {
+	manifest, err := os.ReadFile("../plugin.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(manifest)
+	if !strings.Contains(text, "[[contexts]]\nid = \"model\"") {
+		t.Error("plugin.toml should declare the model context key")
+	}
+	for _, preset := range presetModels {
+		command := presetCommandID(preset.id)
+		inUse := "command = \"" + command + "\"\ntitle = \"✓ " + preset.name + "\""
+		other := "command = \"" + command + "\"\ntitle = \"" + preset.name + "\""
+		if !strings.Contains(text, inUse) || !strings.Contains(text, other) {
+			t.Errorf("menu entries for %s missing (want %q and %q)", preset.id, "✓ "+preset.name, preset.name)
+		}
+		if !strings.Contains(text, "openrouter-ghost.model == '"+preset.id+"'") || !strings.Contains(text, "openrouter-ghost.model != '"+preset.id+"'") {
+			t.Errorf("menu entries for %s should depend on openrouter-ghost.model", preset.id)
+		}
 	}
 }
