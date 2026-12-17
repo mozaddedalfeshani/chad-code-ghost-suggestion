@@ -6,7 +6,7 @@
 
 Chad plugin: grey ghost-text code suggestions from any [OpenRouter](https://openrouter.ai) model. Tab accepts.
 
-Needs Chad 0.8.69+. Nothing else: the program is a small native Rust binary (macOS, Linux, Windows).
+Needs Chad 0.8.69+. Nothing else: the program is a small native Go binary (macOS, Linux, Windows).
 
 ## Install
 
@@ -43,14 +43,16 @@ The key is kept in Chad's secret store, never in settings or logs.
 
 ## Build and test
 
+Needs Go 1.24+. No dependencies outside the standard library.
+
 ```sh
-cargo test --manifest-path process/Cargo.toml          # unit tests
-cargo build --release --manifest-path process/Cargo.toml
-mkdir -p bin/macos-aarch64 && cp process/target/release/openrouter-ghost bin/macos-aarch64/   # your platform
-chad plugin check . && chad plugin test .                # manifest check + program contract test
+cd process
+go vet ./... && go test -race ./...                       # unit tests
+go build -o ../bin/macos-aarch64/openrouter-ghost .       # your platform: bin/<os>-<arch>/
+cd .. && chad plugin check . && chad plugin test .         # manifest check + program contract test
 ```
 
-Releases build all five platforms in GitHub Actions (`.github/workflows/release.yml`).
+Releases cross-compile all five platforms in one GitHub Actions job (`.github/workflows/release.yml`).
 
 ## License
 

@@ -1,5 +1,5 @@
 # On a version tag (`git tag v0.2.0 && git push --tags`): run the tests, build the
-# Rust program for every platform, attach openrouter-ghost.tar.gz to the GitHub
+# Go program for every platform, attach openrouter-ghost.tar.gz to the GitHub
 # release and publish it to the Chad community registry.
 # Users install it with:
 #   chad plugin install openrouter-ghost
@@ -17,56 +17,34 @@ env:
   PLUGIN_ID: openrouter-ghost
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: macos-15, target: macos-aarch64, rust: aarch64-apple-darwin }
-          - { runner: macos-15, target: macos-x86_64, rust: x86_64-apple-darwin }
-          - { runner: ubuntu-22.04, target: linux-x86_64, rust: x86_64-unknown-linux-gnu }
-          - { runner: ubuntu-22.04-arm, target: linux-aarch64, rust: aarch64-unknown-linux-gnu }
-          - { runner: windows-2022, target: windows-x86_64, rust: x86_64-pc-windows-msvc }
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust }}
-      - name: Unit tests
-        run: cargo test --manifest-path process/Cargo.toml
-      - name: Build for ${{ matrix.target }}
-        run: |
-          cargo build --release --manifest-path process/Cargo.toml --target ${{ matrix.rust }}
-          exe=""; [ "${{ matrix.target }}" = windows-x86_64 ] && exe=.exe
-          mkdir -p dist/build/bin/${{ matrix.target }}
-          cp process/target/${{ matrix.rust }}/release/openrouter-ghost$exe dist/build/bin/${{ matrix.target }}/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: build-${{ matrix.target }}
-          path: dist/build
-
   release:
-    needs: build
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-go@v5
         with:
-          path: dist/artifacts
-          pattern: build-*
+          go-version-file: process/go.mod
+      - name: Unit tests
+        working-directory: process
+        run: go vet ./... && go test -race ./...
+      - name: Build every platform
+        working-directory: process
+        run: |
+          # target  GOOS  GOARCH  exe
+          while read -r target goos goarch exe; do
+            CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch go build -trimpath -ldflags="-s -w" \
+              -o "../dist/$PLUGIN_ID/bin/$target/openrouter-ghost$exe" .
+          done <<'TARGETS'
+          macos-aarch64 darwin arm64
+          macos-x86_64 darwin amd64
+          linux-x86_64 linux amd64
+          linux-aarch64 linux arm64
+          windows-x86_64 windows amd64 .exe
+          TARGETS
       - name: One archive with every platform
         run: |
-          mkdir -p "dist/$PLUGIN_ID"
-          rsync -a --exclude .git --exclude .github --exclude dist --exclude process --exclude tests ./ "dist/$PLUGIN_ID/"
-          for a in dist/artifacts/*/; do cp -R "$a"/. "dist/$PLUGIN_ID/"; done
-          # Artifacts drop file modes: programs must be executable.
-          find "dist/$PLUGIN_ID/bin" -type f -exec chmod +x {} +
-          for t in macos-aarch64 macos-x86_64 linux-x86_64 linux-aarch64; do test -x "dist/$PLUGIN_ID/bin/$t/openrouter-ghost"; done
-          test -f "dist/$PLUGIN_ID/bin/windows-x86_64/openrouter-ghost.exe"
+          rsync -a --exclude .git --exclude .github --exclude dist --exclude bin --exclude process --exclude tests ./ "dist/$PLUGIN_ID/"
+          ls -lR "dist/$PLUGIN_ID/bin"
           tar -C dist -czf "dist/$PLUGIN_ID.tar.gz" "$PLUGIN_ID"
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
