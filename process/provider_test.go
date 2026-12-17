@@ -4,22 +4,44 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 )
 
+// fakeDeps is safe to share with the provider's background preloads.
 type fakeDeps struct {
+	mu         sync.Mutex
 	key        string
 	reply      string
 	replyErr   error
 	completes  int
+	prompts    []string      // each call's user message
+	gate       chan struct{} // when set, a call waits for it
 	missingKey int
 	badKey     int
 }
 
 func (f *fakeDeps) apiKey() string { return f.key }
-func (f *fakeDeps) complete(context.Context, string, string, []message, int) (string, error) {
+func (f *fakeDeps) complete(ctx context.Context, _, _ string, messages []message, _ int) (string, error) {
+	f.mu.Lock()
 	f.completes++
+	f.prompts = append(f.prompts, messages[len(messages)-1].Content)
+	gate := f.gate
+	f.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
 	return f.reply, f.replyErr
+}
+
+func (f *fakeDeps) calls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.completes
 }
 func (f *fakeDeps) onMissingKey() { f.missingKey++ }
 func (f *fakeDeps) onBadKey()     { f.badKey++ }
@@ -28,7 +50,7 @@ func newFake() *fakeDeps { return &fakeDeps{key: "sk-test", reply: "b)"} }
 
 func testSettings() settings {
 	var s settings
-	json.Unmarshal([]byte(`{"model":"m/1","max_tokens":64,"lines_before":50,"lines_after":20,"automatic":true}`), &s)
+	json.Unmarshal([]byte(`{"model":"m/1","max_tokens":64,"lines_before":50,"lines_after":20,"automatic":true,"prefetch":false}`), &s)
 	return s
 }
 

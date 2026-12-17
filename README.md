@@ -30,6 +30,7 @@ For development: clone, build (below), then `chad plugin install . --link` and `
 | `model` | `qwen/qwen3-coder-30b-a3b-instruct` | Pick from the list. Small, fast coder models feel best for ghost text. Only read from your own config. |
 | `custom_model` | `""` | Any OpenRouter model id, used when `model` is **Custom**. |
 | `automatic` | `true` | `false`: only when you press ⌥\\ (saves quota). |
+| `prefetch` | `true` | While a suggestion shows, the next one (as if you pressed Tab) is asked for in the background, so it appears at once after Tab. Up to twice the requests; `false` saves quota. |
 | `max_tokens` | `128` | |
 | `lines_before` / `lines_after` | `80` / `30` | How much of the file is sent. |
 
