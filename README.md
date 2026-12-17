@@ -6,7 +6,7 @@
 
 Chad plugin: grey ghost-text code suggestions from any [OpenRouter](https://openrouter.ai) model. Tab accepts.
 
-Needs Chad 0.8.69+ and Node.js on your `PATH`.
+Needs Chad 0.8.69+. Nothing else: the program is a small native Rust binary (macOS, Linux, Windows).
 
 ## Install
 
@@ -19,16 +19,21 @@ Or run **OpenRouter Ghost: Set API key** from the command palette. `OPENROUTER_A
 
 Keys: Tab accepts, ⌥\\ asks now, ⌥] / ⌥[ next / previous, Esc dismisses.
 
-For development: clone, then `chad plugin install . --link` and `:PluginReload` after edits.
+For development: clone, build (below), then `chad plugin install . --link` and `:PluginReload` after edits.
 
 ## Settings (`:Settings` → OpenRouter Ghost plugin)
 
 | Key | Default | |
 |---|---|---|
-| `model` | `qwen/qwen-2.5-coder-32b-instruct` | Any OpenRouter model id. Only read from your own config. |
+| `model` | `qwen/qwen3-coder-30b-a3b-instruct` | Pick from the list. Small, fast coder models feel best for ghost text. Only read from your own config. |
+| `custom_model` | `""` | Any OpenRouter model id, used when `model` is **Custom**. |
 | `automatic` | `true` | `false`: only when you press ⌥\\ (saves quota). |
 | `max_tokens` | `128` | |
 | `lines_before` / `lines_after` | `80` / `30` | How much of the file is sent. |
+
+Models in the list: Qwen3 Coder 30B A3B (default), Codestral, Qwen3 Coder Flash, DeepSeek V4.1 Flash,
+Gemini 3.1 Flash Lite, GPT-4.1 nano, Claude Haiku 5.5, Qwen 2.5 Coder 32B (the 0.1 default).
+Reasoning models work but are slow for ghost text.
 
 ## What leaves your machine
 
@@ -36,12 +41,16 @@ On each pause in typing, up to `lines_before + lines_after` lines around the cur
 Files like `.env*`, `*.pem`, `*.key`, `id_rsa`, `.npmrc`, `credentials.json` are never sent.
 The key is kept in Chad's secret store, never in settings or logs.
 
-## Tests
+## Build and test
 
 ```sh
-npm test            # unit tests (node:test, no dependencies)
-npm run test:chad   # Chad's manifest check + program contract test
+cargo test --manifest-path process/Cargo.toml          # unit tests
+cargo build --release --manifest-path process/Cargo.toml
+mkdir -p bin/macos-aarch64 && cp process/target/release/openrouter-ghost bin/macos-aarch64/   # your platform
+chad plugin check . && chad plugin test .                # manifest check + program contract test
 ```
+
+Releases build all five platforms in GitHub Actions (`.github/workflows/release.yml`).
 
 ## License
 

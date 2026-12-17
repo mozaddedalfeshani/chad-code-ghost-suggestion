@@ -1,7 +1,7 @@
 [plugin]
 id = "openrouter-ghost"
 name = "OpenRouter Ghost"
-version = "0.1.1"
+version = "0.2.0"
 description = "Ghost-text code suggestions from any OpenRouter model. Tab accepts."
 authors = ["mozaddedalfeshani"]
 repository = "https://github.com/mozaddedalfeshani/chad-code-ghost-suggestion"
@@ -13,9 +13,28 @@ permissions = ["network", "secrets"]
 [[settings]]
 key = "model"
 title = "Model"
-description = "OpenRouter model id (openrouter.ai/models). Small, fast coder models work best."
+description = "Fast, small coder models feel best for ghost text. Pick Custom to type any OpenRouter model id."
+type = "choice"
+choices = [
+  { value = "qwen/qwen3-coder-30b-a3b-instruct", label = "Qwen3 Coder 30B A3B · fast, small (recommended)" },
+  { value = "mistralai/codestral-2508", label = "Codestral · made for code completion" },
+  { value = "qwen/qwen3-coder-flash", label = "Qwen3 Coder Flash · fast" },
+  { value = "deepseek/deepseek-v4.1-flash", label = "DeepSeek V4.1 Flash · cheap" },
+  { value = "google/gemini-3.1-flash-lite", label = "Gemini 3.1 Flash Lite · fast" },
+  { value = "openai/gpt-4.1-nano", label = "GPT-4.1 nano · fast" },
+  { value = "anthropic/claude-haiku-5.5", label = "Claude Haiku 5.5 · smarter" },
+  { value = "qwen/qwen-2.5-coder-32b-instruct", label = "Qwen 2.5 Coder 32B · old default" },
+  { value = "custom", label = "Custom (type the id below)" },
+]
+default = "qwen/qwen3-coder-30b-a3b-instruct"
+scope = "machine"
+
+[[settings]]
+key = "custom_model"
+title = "Custom model id"
+description = "Used when Model is Custom, e.g. anthropic/claude-sonnet-5.5 (see openrouter.ai/models)."
 type = "string"
-default = "qwen/qwen-2.5-coder-32b-instruct"
+default = ""
 scope = "machine"
 
 [[settings]]
@@ -58,7 +77,7 @@ id = "openrouter-ghost.forget_key"
 title = "OpenRouter Ghost: Forget API key"
 
 [program]
-command = ["node", "${plugin.dir}/bin/plugin.js"]
+command = ["${plugin.dir}/bin/${platform.os}-${platform.arch}/openrouter-ghost${platform.exe}"]
 idle_stop = 600
 
 [[providers]]
