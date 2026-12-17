@@ -1,0 +1,80 @@
+# On a version tag (`git tag v0.1.0 && git push --tags`): run the tests, attach
+# openrouter-ghost.tar.gz to the GitHub release and publish it to the Chad
+# community registry. The program is Node.js, so one archive fits every platform.
+# Users install it with:
+#   chad plugin install openrouter-ghost
+#   chad plugin install https://github.com/mozaddedalfeshani/chad-code-ghost-suggestion/releases/latest/download/openrouter-ghost.tar.gz
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PLUGIN_ID: openrouter-ghost
+
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit tests
+        run: node --test test/
+      - name: One archive for every platform
+        run: |
+          mkdir -p "dist/$PLUGIN_ID"
+          rsync -a --exclude .git --exclude .github --exclude dist --exclude test --exclude tests --exclude package.json ./ "dist/$PLUGIN_ID/"
+          tar -C dist -czf "dist/$PLUGIN_ID.tar.gz" "$PLUGIN_ID"
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: dist/${{ env.PLUGIN_ID }}.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive
+          path: dist/${{ env.PLUGIN_ID }}.tar.gz
+
+  # Lists this version at https://chad-plugins.poruaa.com with GitHub's OIDC token
+  # (no secrets). The archive stays on this repository's release; the registry keeps
+  # its address and checksum. The first publish claims the id for this repository.
+  publish:
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: archive
+          path: dist
+      - name: Publish to the Chad plugin registry
+        env:
+          REGISTRY: https://chad-plugins.poruaa.com
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=chad-plugins" | jq -r .value)
+          if [ -z "$TOKEN" ] || [ "$TOKEN" = null ]; then echo "no OIDC token (the job needs id-token: write)" >&2; exit 1; fi
+          post() {
+            local url=$1; shift
+            local code
+            code=$(curl -sS -o response.json -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" "$@" "$url")
+            if [ "${code:0:1}" != 2 ]; then echo "POST $url failed ($code):" >&2; cat response.json >&2; echo >&2; exit 1; fi
+            cat response.json
+          }
+          ARCHIVE="dist/$PLUGIN_ID.tar.gz"
+          URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$PLUGIN_ID.tar.gz"
+          tar tzf "$ARCHIVE" | sed "s|^$PLUGIN_ID/||" | jq -R . | jq -s . > files.json
+          jq -n --rawfile manifest plugin.toml --arg url "$URL" --slurpfile files files.json \
+            --arg sha256 "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" --argjson size "$(stat -c%s "$ARCHIVE")" \
+            '{manifest: $manifest, archive: {url: $url, sha256: $sha256, size: $size}, files: $files[0]}' > publish.json
+          PUBLISHED=$(post "$REGISTRY/v1/publish" -H "Content-Type: application/json" --data-binary @publish.json)
+          echo "published: $PUBLISHED"

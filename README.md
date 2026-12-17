@@ -7,7 +7,7 @@ Needs Chad 0.8.69+ and Node.js on your `PATH`.
 ## Install
 
 ```sh
-chad plugin install https://github.com/mozaddedalfeshani/chad-code-ghost-suggestion
+chad plugin install openrouter-ghost
 ```
 
 Then type in any file: Chad asks once for your OpenRouter API key (get one at openrouter.ai/keys).
