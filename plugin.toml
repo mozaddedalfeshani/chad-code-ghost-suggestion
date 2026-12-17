@@ -1,7 +1,7 @@
 [plugin]
 id = "openrouter-ghost"
 name = "OpenRouter Ghost"
-version = "0.3.1"
+version = "0.4.0"
 description = "Ghost-text code suggestions from any OpenRouter model. Tab accepts."
 authors = ["mozaddedalfeshani"]
 repository = "https://github.com/mozaddedalfeshani/chad-code-ghost-suggestion"
@@ -67,6 +67,10 @@ type = "int"
 min = 0
 max = 1000
 default = 30
+
+[[commands]]
+id = "openrouter-ghost.pick_model"
+title = "OpenRouter Ghost: Choose model…"
 
 [[commands]]
 id = "openrouter-ghost.set_key"

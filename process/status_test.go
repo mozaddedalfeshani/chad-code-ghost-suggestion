@@ -10,7 +10,7 @@ func TestStatusShowsTheShortModelName(t *testing.T) {
 	assertEqual(t, item["id"].(string), "ghost")
 	assertEqual(t, item["text"].(string), "qwen3-coder-30b-a3b-instruct")
 	assertEqual(t, item["spinner"].(bool), false)
-	assertEqual(t, item["command"].(string), "app.settings")
+	assertEqual(t, item["command"].(string), "openrouter-ghost.pick_model")
 	if !strings.Contains(item["tooltip"].(string), "qwen/qwen3-coder-30b-a3b-instruct") {
 		t.Error("tooltip should name the full model id")
 	}

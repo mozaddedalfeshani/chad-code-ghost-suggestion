@@ -10,13 +10,16 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
 
 const (
-	version    = "0.3.1"
+	version    = "0.4.0"
 	secretName = "openrouter_api_key"
+	// pickedModelKey is where Chad keeps the model chosen in the picker (every project).
+	pickedModelKey = "picked_model"
 )
 
 func logf(format string, args ...any) {
@@ -47,6 +50,7 @@ type app struct {
 
 	mu               sync.Mutex
 	settings         settings
+	pickedModel      string // chosen in the picker; wins over settings.model() when set
 	keyLoaded        bool
 	apiKeyValue      string
 	warnedMissingKey bool
@@ -58,7 +62,7 @@ type app struct {
 // showStatus sends the status bar item for the current state.
 func (a *app) showStatus() {
 	a.mu.Lock()
-	state := statusState{model: a.settings.model(), busy: a.inFlight > 0, problem: a.problem, detail: a.problemDetail}
+	state := statusState{model: resolveModel(a.pickedModel, a.settings), busy: a.inFlight > 0, problem: a.problem, detail: a.problemDetail}
 	a.mu.Unlock()
 	a.send(map[string]any{"method": "ui/status", "params": statusItem(state)})
 }
@@ -251,9 +255,7 @@ func (a *app) inlineCompletion(id json.RawMessage, rawParams json.RawMessage) {
 			a.running.Delete(string(id))
 			cancel()
 		}()
-		a.mu.Lock()
-		current := a.settings
-		a.mu.Unlock()
+		current := a.effectiveSettings()
 		where := fmt.Sprintf("%s %d:%d (%s)", params.LanguageID, params.Position.Line, params.Position.Col, params.Context.TriggerKind)
 
 		suggestion, err := a.provider.provide(ctx, params, current, requestDeps{app: a})
@@ -273,10 +275,96 @@ func (a *app) inlineCompletion(id json.RawMessage, rawParams json.RawMessage) {
 	}()
 }
 
+// effectiveSettings are the settings with the picked model in place of the Settings one.
+func (a *app) effectiveSettings() settings {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	current := a.settings
+	current.Model, current.CustomModel = resolveModel(a.pickedModel, current), ""
+	return current
+}
+
+func (a *app) setPickedModel(model string) {
+	a.mu.Lock()
+	a.pickedModel = model
+	a.mu.Unlock()
+	a.showStatus()
+}
+
+// loadPickedModel reads the model chosen in an earlier session.
+func (a *app) loadPickedModel() {
+	saved, err := a.request("state/get", map[string]any{"key": pickedModelKey, "scope": "global"})
+	if err != nil {
+		logf("can't read the picked model: %v", err)
+		return
+	}
+	var model string
+	if json.Unmarshal(saved, &model) == nil && validModelID(model) {
+		a.setPickedModel(model)
+	}
+}
+
+func (a *app) savePickedModel(model string) error {
+	var value any // null removes it
+	if model != "" {
+		value = model
+	}
+	_, err := a.request("state/set", map[string]any{"key": pickedModelKey, "value": value, "scope": "global"})
+	return err
+}
+
+// pickModel opens the model picker (the status item's click).
+func (a *app) pickModel() error {
+	current := a.effectiveSettings().model()
+	reply, err := a.request("picker/open", map[string]any{
+		"title": "OpenRouter model", "placeholder": "Filter models", "keepOrder": true, "items": modelPickItems(current),
+	})
+	if err != nil {
+		return err
+	}
+	var chosen string
+	if json.Unmarshal(reply, &chosen) != nil || chosen == "" {
+		return nil // cancelled
+	}
+	if chosen == pickCustom {
+		if chosen, err = a.askModelID(current); err != nil || chosen == "" {
+			return err
+		}
+	}
+	if err := a.savePickedModel(chosen); err != nil {
+		return err
+	}
+	a.setPickedModel(chosen)
+	a.toast("info", "OpenRouter Ghost: "+chosen)
+	return nil
+}
+
+// askModelID asks for any OpenRouter model id; "" when cancelled.
+func (a *app) askModelID(current string) (string, error) {
+	reply, err := a.request("ui/input", map[string]any{
+		"title": "OpenRouter model id (see openrouter.ai/models)", "value": current, "placeholder": "anthropic/claude-sonnet-5.5",
+	})
+	if err != nil {
+		return "", err
+	}
+	var typed string
+	if json.Unmarshal(reply, &typed) != nil {
+		return "", nil
+	}
+	if typed = strings.TrimSpace(typed); typed == "" {
+		return "", nil
+	}
+	if !validModelID(typed) {
+		return "", fmt.Errorf("%q isn't an OpenRouter model id (provider/model)", typed)
+	}
+	return typed, nil
+}
+
 func (a *app) executeCommand(id json.RawMessage, command string) {
 	commands := map[string]func() error{
 		"openrouter-ghost.set_key":    a.askForKey,
 		"openrouter-ghost.forget_key": a.forgetKey,
+		"openrouter-ghost.pick_model": a.pickModel,
 	}
 	run, found := commands[command]
 	if !found {
@@ -292,14 +380,27 @@ func (a *app) executeCommand(id json.RawMessage, command string) {
 	}()
 }
 
-func (a *app) setSettings(rawParams json.RawMessage) {
+// setSettings takes the user's settings. A model changed in Settings takes over
+// from the one picked earlier (initial: the first settings, nothing to compare).
+func (a *app) setSettings(rawParams json.RawMessage, initial bool) {
 	var params struct {
 		Settings settings `json:"settings"`
 	}
 	json.Unmarshal(rawParams, &params)
 	a.mu.Lock()
+	dropPick := !initial && a.pickedModel != "" && modelSettingChanged(a.settings, params.Settings)
 	a.settings = params.Settings
+	if dropPick {
+		a.pickedModel = ""
+	}
 	a.mu.Unlock()
+	if dropPick {
+		go func() {
+			if err := a.savePickedModel(""); err != nil {
+				logf("can't clear the picked model: %v", err)
+			}
+		}()
+	}
 }
 
 func (a *app) handle(message incoming) {
@@ -309,7 +410,7 @@ func (a *app) handle(message incoming) {
 	}
 	switch message.Method {
 	case "initialize":
-		a.setSettings(message.Params)
+		a.setSettings(message.Params, true)
 		a.mu.Lock()
 		logf("started, model %s", a.settings.model())
 		a.mu.Unlock()
@@ -317,6 +418,7 @@ func (a *app) handle(message incoming) {
 			"name": "openrouter-ghost", "version": version, "api": "1.0", "handles": map[string]any{"cancelRequest": true},
 		})
 		a.showStatus()
+		go a.loadPickedModel() // a request: never wait for an answer on the reader goroutine
 	case "provide/inlineCompletion":
 		a.inlineCompletion(message.ID, message.Params)
 	case "$/cancelRequest":
@@ -334,7 +436,7 @@ func (a *app) handle(message incoming) {
 		json.Unmarshal(message.Params, &params)
 		a.executeCommand(message.ID, params.Command)
 	case "settings/didChange":
-		a.setSettings(message.Params)
+		a.setSettings(message.Params, false)
 		a.showStatus()
 	case "shutdown":
 		a.respond(message.ID, nil)

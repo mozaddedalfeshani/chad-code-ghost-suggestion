@@ -39,13 +39,13 @@ func statusItem(state statusState) map[string]any {
 	}
 
 	icon := iconModel
-	tooltip := "OpenRouter Ghost · " + state.model + "\nClick to change the model in Settings."
+	tooltip := "OpenRouter Ghost · " + state.model + "\nClick to choose the model."
 	if state.problem == problemError {
 		icon = iconWarning
 		tooltip += "\nLast error: " + state.detail
 	}
 	return map[string]any{
 		"id": "ghost", "text": shortModel(state.model), "icon": icon, "spinner": state.busy,
-		"tooltip": tooltip, "command": "app.settings",
+		"tooltip": tooltip, "command": "openrouter-ghost.pick_model",
 	}
 }
