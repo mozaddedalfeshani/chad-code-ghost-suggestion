@@ -1,0 +1,66 @@
+[plugin]
+id = "openrouter-ghost"
+name = "OpenRouter Ghost"
+version = "0.1.0"
+description = "Ghost-text code suggestions from any OpenRouter model. Tab accepts."
+authors = ["mozaddedalfeshani"]
+repository = "https://github.com/mozaddedalfeshani/chad-code-ghost-suggestion"
+tags = ["ai", "completion", "openrouter"]
+api = "1.0"
+min_chad = "0.8.69"
+permissions = ["network", "secrets"]
+
+[[settings]]
+key = "model"
+title = "Model"
+description = "OpenRouter model id (openrouter.ai/models). Small, fast coder models work best."
+type = "string"
+default = "qwen/qwen-2.5-coder-32b-instruct"
+scope = "machine"
+
+[[settings]]
+key = "automatic"
+title = "Suggest while typing"
+description = "Off: only when you ask (⌥\\). Saves quota."
+type = "bool"
+default = true
+
+[[settings]]
+key = "max_tokens"
+title = "Max tokens per suggestion"
+type = "int"
+min = 16
+max = 1024
+default = 128
+
+[[settings]]
+key = "lines_before"
+title = "Lines of context before the cursor"
+type = "int"
+min = 1
+max = 1000
+default = 80
+
+[[settings]]
+key = "lines_after"
+title = "Lines of context after the cursor"
+type = "int"
+min = 0
+max = 1000
+default = 30
+
+[[commands]]
+id = "openrouter-ghost.set_key"
+title = "OpenRouter Ghost: Set API key"
+
+[[commands]]
+id = "openrouter-ghost.forget_key"
+title = "OpenRouter Ghost: Forget API key"
+
+[program]
+command = ["node", "${plugin.dir}/bin/plugin.js"]
+idle_stop = 600
+
+[[providers]]
+kind = "inlineCompletion"
+languages = ["*"]

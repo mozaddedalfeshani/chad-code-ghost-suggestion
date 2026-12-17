@@ -1,0 +1,10 @@
+# Without an API key the program must still answer, fast, with no suggestion.
+[params]
+path = "/p/a.py"
+languageId = "python"
+version = 1
+text = "def add(a, b):\n    return "
+position = { line = 1, col = 11 }
+context = { triggerKind = "invoked" }
+[expect]
+not_null = false

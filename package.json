@@ -1,0 +1,10 @@
+{
+  "name": "chad-openrouter-ghost",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chad plugin: ghost-text code suggestions from OpenRouter",
+  "scripts": {
+    "test": "node --test test/",
+    "test:chad": "chad plugin check . && chad plugin test ."
+  }
+}
