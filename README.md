@@ -1,3 +1,7 @@
+<p>
+  <img src="./logo.png" width="72" height="72" alt="OpenRouter Ghost logo" />
+</p>
+
 # OpenRouter Ghost
 
 Chad plugin: grey ghost-text code suggestions from any [OpenRouter](https://openrouter.ai) model. Tab accepts.
