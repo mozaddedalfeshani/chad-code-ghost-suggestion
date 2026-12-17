@@ -66,6 +66,21 @@ func TestCleanSuggestion(t *testing.T) {
 		{"drops several repeated lines", "def add(a, b):\n    return a + b", "def add(a, b):\n    return a ", "", "+ b"},
 		{"drops a repeated block on a blank indented line", "def greet():\n    print(\"hi\")\n    return \"greeted\"", "def greet():\n    print(\"hi\")\n    ", "", "return \"greeted\""},
 		{"is empty for whitespace", "   \n", "", "", ""},
+		// Right after Enter (the cursor on a new, empty or indented line):
+		{"keeps the model's indent on an empty new line", "  Widget build() {}", "class MyApp {\n", "\n}", "  Widget build() {}"},
+		{"adds only the indent the new line doesn't have yet", "    return 1", "def f():\n  ", "", "  return 1"},
+		{"is empty when the model only repeats the line above", "class MyApp {", "class MyApp {\n  ", "\n}", ""},
+		{"drops the line above and its newline when repeated", "class MyApp {\n  Widget build() {}", "class MyApp {\n  ", "\n}", "Widget build() {}"},
+		{"adds no blank line on a new line", "\n  Widget build() {}", "class MyApp {\n  ", "\n}", "Widget build() {}"},
+		{"drops a closing line that is already below", "  int x = 1;\n}", "class A {\n  ", "\n}", "int x = 1;"},
+		{"keeps a closing line that isn't below", "  int x = 1;\n}", "class A {\n  ", "", "int x = 1;\n}"},
+		// Seen from real models: stop where the cursor's block ends.
+		{"stops at the end of the cursor's block", "@override\n  Widget build(BuildContext context) {\n    return const Text('hi');\n  }\n}\n\nvoid main() {\n  runApp(const MyApp());", "class MyApp extends StatelessWidget {\n  ", "\n}\n\nvoid main() {\n  runApp(const MyApp());\n}\n", "@override\n  Widget build(BuildContext context) {\n    return const Text('hi');\n  }"},
+		{"stops before a closing brace that ends the block", "return lo;\n  }", "function clamp(x, lo, hi) {\n  if (x < lo) {\n    ", "\n  }\n}\n", "return lo;"},
+		{"keeps a block opened in the suggestion", "if x:\n        return 1\n    return 2", "def f(x):\n    ", "", "if x:\n        return 1\n    return 2"},
+		{"drops an echoed prompt header and the echoed file", "Language: dart\nFile: main.dart\n\nclass MyApp extends StatelessWidget {\n  @override\n  Widget build(BuildContext context) => const Text('hi');\n}", "class MyApp extends StatelessWidget {\n  ", "\n}\n", "@override\n  Widget build(BuildContext context) => const Text('hi');"},
+		{"drops a stray closing fence", "return a + b\n```", "def add(a, b):\n    ", "", "return a + b"},
+		{"drops a stray opening fence", "```python\nreturn a + b", "def add(a, b):\n    ", "", "return a + b"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

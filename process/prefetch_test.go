@@ -106,7 +106,7 @@ func TestARequestOutlivesACancelledPreload(t *testing.T) {
 	}()
 	time.Sleep(50 * time.Millisecond) // it joins the preload
 	p.preload(elsewhere, deps)        // cancels the first preload
-	for deps.calls() < 3 {           // here, elsewhere, here again
+	for deps.calls() < 3 {            // here, elsewhere, here again
 	}
 	close(deps.gate)
 	assertEqual(t, <-result, "b")
