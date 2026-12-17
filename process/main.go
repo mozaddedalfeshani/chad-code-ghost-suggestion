@@ -13,10 +13,12 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
 )
 
 const (
-	version    = "0.4.0"
+	version    = "0.4.1"
+	
 	secretName = "openrouter_api_key"
 	// pickedModelKey is where Chad keeps the model chosen in the picker (every project).
 	pickedModelKey = "picked_model"
@@ -331,12 +333,23 @@ func (a *app) pickModel() error {
 			return err
 		}
 	}
-	if err := a.savePickedModel(chosen); err != nil {
+	return a.useModel(chosen)
+}
+
+// useModel switches to `model` and remembers it.
+func (a *app) useModel(model string) error {
+	if err := a.savePickedModel(model); err != nil {
 		return err
 	}
-	a.setPickedModel(chosen)
-	a.toast("info", "OpenRouter Ghost: "+chosen)
+	a.setPickedModel(model)
+	a.toast("info", "OpenRouter Ghost: "+model)
 	return nil
+}
+
+// toggleSuggestions runs Chad's own on/off switch for inline suggestions (the ✦ item's click).
+func (a *app) toggleSuggestions() error {
+	_, err := a.request("commands/execute", map[string]any{"command": "inline.toggle"})
+	return err
 }
 
 // askModelID asks for any OpenRouter model id; "" when cancelled.
@@ -362,9 +375,13 @@ func (a *app) askModelID(current string) (string, error) {
 
 func (a *app) executeCommand(id json.RawMessage, command string) {
 	commands := map[string]func() error{
-		"openrouter-ghost.set_key":    a.askForKey,
-		"openrouter-ghost.forget_key": a.forgetKey,
-		"openrouter-ghost.pick_model": a.pickModel,
+		"openrouter-ghost.set_key":            a.askForKey,
+		"openrouter-ghost.forget_key":         a.forgetKey,
+		"openrouter-ghost.pick_model":         a.pickModel,
+		"openrouter-ghost.toggle_suggestions": a.toggleSuggestions,
+	}
+	if model, isPreset := presetForCommand(command); isPreset {
+		commands[command] = func() error { return a.useModel(model) }
 	}
 	run, found := commands[command]
 	if !found {

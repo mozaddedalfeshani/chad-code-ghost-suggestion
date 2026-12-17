@@ -75,3 +75,24 @@ func resolveModel(picked string, s settings) string {
 func modelSettingChanged(before, after settings) bool {
 	return before.Model != after.Model || before.CustomModel != after.CustomModel
 }
+
+// usePrefix starts the commands of the status menu's model entries.
+const usePrefix = "openrouter-ghost.use."
+
+var nonSlugChars = regexp.MustCompile(`[^a-z0-9]+`)
+
+// presetCommandID is the status menu command that switches to a preset:
+// "qwen/qwen3-coder" -> "openrouter-ghost.use.qwen_qwen3_coder".
+func presetCommandID(modelID string) string {
+	return usePrefix + strings.Trim(nonSlugChars.ReplaceAllString(strings.ToLower(modelID), "_"), "_")
+}
+
+// presetForCommand is the preset a status menu command switches to.
+func presetForCommand(command string) (string, bool) {
+	for _, preset := range presetModels {
+		if presetCommandID(preset.id) == command {
+			return preset.id, true
+		}
+	}
+	return "", false
+}

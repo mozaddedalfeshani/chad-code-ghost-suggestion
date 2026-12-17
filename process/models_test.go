@@ -60,11 +60,53 @@ func TestSettingsModelChangeIsDetected(t *testing.T) {
 	assertEqual(t, modelSettingChanged(before, settings{Model: "a/b", CustomModel: "e/f"}), true)
 }
 
-func TestStatusClickOpensTheModelPicker(t *testing.T) {
+// Without a command, a left click opens the item's status menu: the models.
+func TestStatusClickOpensTheModelMenu(t *testing.T) {
 	item := statusItem(statusState{model: "m/x"})
-	assertEqual(t, item["command"].(string), "openrouter-ghost.pick_model")
+	if _, hasCommand := item["command"]; hasCommand {
+		t.Errorf("the model item must have no command, so a click opens its menu: %v", item)
+	}
 	if !strings.Contains(item["tooltip"].(string), "Click to choose") {
 		t.Errorf("tooltip should say a click chooses the model, got %q", item["tooltip"])
+	}
+}
+
+func TestEachPresetHasItsOwnCommand(t *testing.T) {
+	assertEqual(t, presetCommandID("qwen/qwen3-coder-30b-a3b-instruct"), "openrouter-ghost.use.qwen_qwen3_coder_30b_a3b_instruct")
+	seen := map[string]bool{}
+	for _, preset := range presetModels {
+		id := presetCommandID(preset.id)
+		if seen[id] {
+			t.Errorf("two presets share the command %s", id)
+		}
+		seen[id] = true
+		model, found := presetForCommand(id)
+		assertEqual(t, found, true)
+		assertEqual(t, model, preset.id)
+	}
+	if _, found := presetForCommand("openrouter-ghost.use.nope"); found {
+		t.Error("an unknown command is not a preset")
+	}
+}
+
+// The status menu lists every preset, the picker and the on/off toggle.
+func TestManifestStatusMenuHasEveryModel(t *testing.T) {
+	manifest, err := os.ReadFile("../plugin.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(manifest)
+	wanted := []string{"openrouter-ghost.pick_model", "openrouter-ghost.toggle_suggestions"}
+	for _, preset := range presetModels {
+		wanted = append(wanted, presetCommandID(preset.id))
+	}
+	for _, id := range wanted {
+		if !strings.Contains(text, `id = "`+id+`"`) {
+			t.Errorf("plugin.toml should declare the command %s", id)
+		}
+		if !strings.Contains(text, "place = \"status\"\ncommand = \""+id+"\"") {
+			t.Errorf("plugin.toml should put %s in the status menu", id)
+		}
 	}
 }
 
