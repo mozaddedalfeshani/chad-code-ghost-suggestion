@@ -4,7 +4,7 @@
   "private": true,
   "description": "Chad plugin: ghost-text code suggestions from OpenRouter",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.js",
     "test:chad": "chad plugin check . && chad plugin test ."
   }
 }
