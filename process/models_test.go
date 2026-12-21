@@ -89,27 +89,6 @@ func TestEachPresetHasItsOwnCommand(t *testing.T) {
 	}
 }
 
-// The status menu lists every preset, the picker and the on/off toggle.
-func TestManifestStatusMenuHasEveryModel(t *testing.T) {
-	manifest, err := os.ReadFile("../plugin.toml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(manifest)
-	wanted := []string{"openrouter-ghost.pick_model", "openrouter-ghost.toggle_suggestions"}
-	for _, preset := range presetModels {
-		wanted = append(wanted, presetCommandID(preset.id))
-	}
-	for _, id := range wanted {
-		if !strings.Contains(text, `id = "`+id+`"`) {
-			t.Errorf("plugin.toml should declare the command %s", id)
-		}
-		if !strings.Contains(text, "place = \"status\"\ncommand = \""+id+"\"") {
-			t.Errorf("plugin.toml should put %s in the status menu", id)
-		}
-	}
-}
-
 // The manifest's Model dropdown and the picker offer the same models.
 func TestPresetsMatchTheManifestChoices(t *testing.T) {
 	manifest, err := os.ReadFile("../plugin.toml")
@@ -146,29 +125,6 @@ func TestStatusTextIsShort(t *testing.T) {
 	for _, preset := range presetModels {
 		if n := len([]rune(preset.name)); n > maxStatusRunes {
 			t.Errorf("%s: name %q is longer than %d", preset.id, preset.name, maxStatusRunes)
-		}
-	}
-}
-
-// Each preset is in the menu twice: "✓ name" while it's in use, "name" otherwise.
-func TestManifestMenuMarksTheModelInUse(t *testing.T) {
-	manifest, err := os.ReadFile("../plugin.toml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(manifest)
-	if !strings.Contains(text, "[[contexts]]\nid = \"model\"") {
-		t.Error("plugin.toml should declare the model context key")
-	}
-	for _, preset := range presetModels {
-		command := presetCommandID(preset.id)
-		inUse := "command = \"" + command + "\"\ntitle = \"✓ " + preset.name + "\""
-		other := "command = \"" + command + "\"\ntitle = \"" + preset.name + "\""
-		if !strings.Contains(text, inUse) || !strings.Contains(text, other) {
-			t.Errorf("menu entries for %s missing (want %q and %q)", preset.id, "✓ "+preset.name, preset.name)
-		}
-		if !strings.Contains(text, "openrouter-ghost.model == '"+preset.id+"'") || !strings.Contains(text, "openrouter-ghost.model != '"+preset.id+"'") {
-			t.Errorf("menu entries for %s should depend on openrouter-ghost.model", preset.id)
 		}
 	}
 }

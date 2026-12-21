@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	version = "0.4.1"
+	version = "0.5.0"
 
 	secretName = "openrouter_api_key"
 	// pickedModelKey is where Chad keeps the model chosen in the picker (every project).
@@ -45,6 +45,7 @@ type answer struct {
 
 type app struct {
 	outMu    sync.Mutex
+	out      io.Writer // Chad's stdin: os.Stdout (tests: a buffer)
 	nextID   atomic.Int64
 	pending  sync.Map // our request id -> chan answer
 	running  sync.Map // Chad's request id -> context.CancelFunc
@@ -60,6 +61,7 @@ type app struct {
 	apiKeyValue      string
 	warnedMissingKey bool
 	inFlight         int
+	spinnerOn        bool // shown only once a call takes longer than spinnerDelay
 	problem          string
 	problemDetail    string
 }
@@ -67,13 +69,15 @@ type app struct {
 // showStatus sends the status bar item for the current state.
 func (a *app) showStatus() {
 	a.mu.Lock()
-	state := statusState{model: resolveModel(a.pickedModel, a.settings), busy: a.inFlight > 0, problem: a.problem, detail: a.problemDetail}
+	state := statusState{model: resolveModel(a.pickedModel, a.settings), busy: a.spinnerOn, problem: a.problem, detail: a.problemDetail}
 	modelChanged := state.model != a.shownModel
 	a.shownModel = state.model
 	a.mu.Unlock()
 	if modelChanged {
-		// The status menu's ✓ follows it (plugin.toml's [[contexts]] model).
-		a.send(map[string]any{"method": "context/set", "params": map[string]any{"key": "model", "value": state.model}})
+		// The ✓ in the status and ✦ menus follows it.
+		for _, message := range modelMenuMessages(state.model) {
+			a.send(message)
+		}
 	}
 	a.send(map[string]any{"method": "ui/status", "params": statusItem(state)})
 }
@@ -85,18 +89,45 @@ func (a *app) setProblem(problem, detail string) {
 	a.showStatus()
 }
 
+// spinnerDelay: most suggestions come sooner, and a spinner flashing on every
+// pause in typing is noise.
+const spinnerDelay = 300 * time.Millisecond
+
 func (a *app) changeInFlight(delta int) {
 	a.mu.Lock()
 	a.inFlight += delta
+	busy, shown := a.inFlight > 0, a.spinnerOn
+	if !busy {
+		a.spinnerOn = false
+	}
 	a.mu.Unlock()
-	a.showStatus()
+	switch {
+	case busy && !shown && delta > 0:
+		time.AfterFunc(spinnerDelay, a.spinIfStillBusy)
+	case !busy && shown:
+		a.showStatus()
+	}
+}
+
+func (a *app) spinIfStillBusy() {
+	a.mu.Lock()
+	start := a.inFlight > 0 && !a.spinnerOn
+	a.spinnerOn = a.spinnerOn || start
+	a.mu.Unlock()
+	if start {
+		a.showStatus()
+	}
 }
 
 func (a *app) send(message map[string]any) {
 	message["jsonrpc"] = "2.0"
 	a.outMu.Lock()
 	defer a.outMu.Unlock()
-	if err := writeMessage(os.Stdout, message); err != nil {
+	out := a.out
+	if out == nil {
+		out = os.Stdout
+	}
+	if err := writeMessage(out, message); err != nil {
 		logf("write failed: %v", err)
 	}
 }
@@ -203,10 +234,10 @@ func (d requestDeps) apiKey() string {
 	return key
 }
 
-func (d requestDeps) complete(ctx context.Context, apiKey, model string, messages []message, maxTokens int) (string, error) {
+func (d requestDeps) complete(ctx context.Context, apiKey, model string, messages []message, maxTokens int, enough func(string) bool) (string, error) {
 	a := d.app
 	a.changeInFlight(1)
-	text, err := defaultOpenRouter.complete(ctx, apiKey, model, messages, maxTokens)
+	text, err := defaultOpenRouter.complete(ctx, apiKey, model, messages, maxTokens, enough)
 	a.changeInFlight(-1)
 
 	var failure *completeError
@@ -468,7 +499,8 @@ func (a *app) handle(message incoming) {
 			"name": "openrouter-ghost", "version": version, "api": "1.0", "handles": map[string]any{"cancelRequest": true},
 		})
 		a.showStatus()
-		go a.loadPickedModel() // a request: never wait for an answer on the reader goroutine
+		go a.loadPickedModel()      // a request: never wait for an answer on the reader goroutine
+		go defaultOpenRouter.warm() // the first suggestion skips the TLS handshake
 	case "provide/inlineCompletion":
 		a.inlineCompletion(message.ID, message.Params)
 	case "$/cancelRequest":

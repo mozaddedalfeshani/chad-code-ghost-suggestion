@@ -12,6 +12,9 @@ const (
 
 	iconModel   = "󰚩" // nf-md-robot
 	iconWarning = ""  // nf-fa-warning
+
+	// statusPriority keeps the model item when the shared bar runs out of room.
+	statusPriority = 10
 )
 
 type statusState struct {
@@ -39,14 +42,21 @@ func statusItem(state statusState) map[string]any {
 	}
 
 	icon := iconModel
-	tooltip := "OpenRouter Ghost · " + state.model + "\nClick to choose the model or turn suggestions off."
+	tooltip := "OpenRouter Ghost · `" + state.model + "`\n\nClick to choose the model or turn suggestions off."
 	if state.problem == problemError {
 		icon = iconWarning
-		tooltip += "\nLast error: " + state.detail
+		tooltip += "\n\nLast error: " + markdownCode(state.detail)
 	}
-	// No command: a click opens the item's status menu (plugin.toml's [[menus]]).
+	// A click opens the model menu (menu.go, sent with menus/set).
 	return map[string]any{
 		"id": "ghost", "text": statusText(state.model), "icon": icon, "spinner": state.busy,
-		"tooltip": tooltip,
+		"tooltip": tooltip, "menu": true, "priority": statusPriority,
 	}
+}
+
+// markdownCode shows text from the network as one inline code span in a Markdown
+// tooltip: no links, images or blank lines that would end the span.
+func markdownCode(text string) string {
+	oneLine := strings.Join(strings.Fields(text), " ")
+	return "`" + strings.ReplaceAll(oneLine, "`", "'") + "`"
 }

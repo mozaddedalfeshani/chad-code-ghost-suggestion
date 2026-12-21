@@ -6,7 +6,7 @@
 
 Chad plugin: grey ghost-text code suggestions from any [OpenRouter](https://openrouter.ai) model. Tab accepts.
 
-Needs Chad 0.8.69+. Nothing else: the program is a small native Go binary (macOS, Linux, Windows).
+Needs Chad 0.8.84+. Nothing else: the program is a small native Go binary (macOS, Linux, Windows).
 
 ## Install
 
@@ -17,11 +17,24 @@ chad plugin install openrouter-ghost
 Then type in any file: Chad asks once for your OpenRouter API key (get one at openrouter.ai/keys).
 Or run **OpenRouter Ghost: Set API key** from the command palette. `OPENROUTER_API_KEY` in the environment works too.
 
-The status bar shows the model in use (spinner while it thinks, a warning when the key is missing or a request fails). Click it for a menu: the recommended models (✓ on the one in use, one click switches), **All OpenRouter models…** (every model OpenRouter lists, searchable, loaded from its public model list, plus a custom id) and **Turn inline suggestions off / on**. The pick is remembered across projects and restarts; changing `model` in Settings later takes over again. (Chad's own ✦ item next to it only turns suggestions off / on: that's Chad's, a plugin can't change it.)
+The status bar shows the model in use (spinner while it thinks, a warning when the key is missing or a request fails). Click it, or Chad's ✦ inline-suggestions button, for the model menu: the recommended models (✓ on the one in use, one click switches), **All OpenRouter models…** (every model OpenRouter lists, searchable, loaded from its public model list, plus a custom id) and the suggestions on / off toggle. The pick is remembered across projects and restarts; changing `model` in Settings later takes over again.
+
+Suggestions run only in folders you trust: in a restricted folder the program doesn't start, so no code is sent (turn that on per plugin with the plugin page's **r** toggle).
 
 Keys: Tab accepts, ⌥\\ asks now, ⌥] / ⌥[ next / previous, Esc dismisses.
 
 For development: clone, build (below), then `chad plugin install . --link` and `:PluginReload` after edits.
+
+## Speed
+
+- **Streams and stops early**: the reply is read as it comes, and the request closes as soon as the code block is finished. Supported providers stop generating (and billing) right there.
+- **Typing through**: type what the grey text says and the rest stays, with no new request. A request cancelled by your next key keeps going for 400 ms, so the request after that key gets its answer instead of starting over.
+- **Warm connection**: one HTTP/2 connection to OpenRouter is opened at start and kept alive, so no TLS handshake before a suggestion.
+- **Fastest endpoint**: requests ask OpenRouter for the model's highest-throughput provider (`provider.sort = "throughput"`), with minimal reasoning. Ghost text needs the whole reply, so generation speed matters more than the first token.
+- **Preload**: the suggestion after the one shown is asked for in the background (`prefetch`).
+- **Quiet status bar**: the spinner shows only when a suggestion takes longer than 300 ms.
+
+For an even quicker feel, lower Chad's pause before asking: `[editor] inline_suggestions_delay_ms = 50` in `:Config` (default 100).
 
 ## Settings (`:Settings` → OpenRouter Ghost plugin)
 
@@ -53,6 +66,9 @@ cd process
 go vet ./... && go test -race ./...                       # unit tests
 go build -o ../bin/macos-aarch64/openrouter-ghost .       # your platform: bin/<os>-<arch>/
 cd .. && chad plugin check . && chad plugin test .         # manifest check + program contract test
+# live speed check against OpenRouter (a few cents): old vs new request, typing through
+(cd process && OPENROUTER_API_KEY=... go test -tags live -run TestLiveSpeed -v .)
+chad plugin test . --script tests/chad/model-menu.chad      # scripted session: model menus, picks, permissions
 ```
 
 Releases cross-compile all five platforms in one GitHub Actions job (`.github/workflows/release.yml`).

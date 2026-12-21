@@ -1,14 +1,16 @@
 [plugin]
 id = "openrouter-ghost"
 name = "OpenRouter Ghost"
-version = "0.4.4"
+version = "0.5.0"
 description = "Ghost-text code suggestions from any OpenRouter model. Tab accepts."
 authors = ["mozaddedalfeshani"]
 repository = "https://github.com/mozaddedalfeshani/chad-code-ghost-suggestion"
 tags = ["ai", "completion", "openrouter"]
 api = "1.0"
-min_chad = "0.8.69"
-permissions = ["network", "secrets"]
+min_chad = "0.8.84"
+permissions = ["network", "secrets", "state"]
+# The program sends code to OpenRouter: only in folders the user trusts.
+untrusted = "limited"
 
 [[settings]]
 key = "model"
@@ -87,7 +89,7 @@ title = "OpenRouter Ghost: Set API key"
 id = "openrouter-ghost.forget_key"
 title = "OpenRouter Ghost: Forget API key"
 
-# ---- the model item's click menu (it has no command, so a click opens these)
+# ---- the model menu's commands (the program fills the status item's and ✦'s menus with menus/set)
 
 [[commands]]
 id = "openrouter-ghost.toggle_suggestions"
@@ -125,152 +127,6 @@ title = "OpenRouter Ghost: Use Claude Haiku 5.5"
 id = "openrouter-ghost.use.qwen_qwen_2_5_coder_32b_instruct"
 title = "OpenRouter Ghost: Use Qwen 2.5 Coder 32B"
 
-# The model in use (set by the program): the status menu puts ✓ next to it.
-[[contexts]]
-id = "model"
-description = "the OpenRouter model in use"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.qwen_qwen3_coder_30b_a3b_instruct"
-title = "✓ Qwen3 Coder 30B"
-group = "1_models"
-order = 0
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model == 'qwen/qwen3-coder-30b-a3b-instruct'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.qwen_qwen3_coder_30b_a3b_instruct"
-title = "Qwen3 Coder 30B"
-group = "1_models"
-order = 0
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model != 'qwen/qwen3-coder-30b-a3b-instruct'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.mistralai_codestral_2508"
-title = "✓ Codestral"
-group = "1_models"
-order = 1
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model == 'mistralai/codestral-2508'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.mistralai_codestral_2508"
-title = "Codestral"
-group = "1_models"
-order = 1
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model != 'mistralai/codestral-2508'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.qwen_qwen3_coder_flash"
-title = "✓ Qwen3 Coder Flash"
-group = "1_models"
-order = 2
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model == 'qwen/qwen3-coder-flash'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.qwen_qwen3_coder_flash"
-title = "Qwen3 Coder Flash"
-group = "1_models"
-order = 2
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model != 'qwen/qwen3-coder-flash'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.deepseek_deepseek_v4_1_flash"
-title = "✓ DeepSeek V4.1 Flash"
-group = "1_models"
-order = 3
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model == 'deepseek/deepseek-v4.1-flash'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.deepseek_deepseek_v4_1_flash"
-title = "DeepSeek V4.1 Flash"
-group = "1_models"
-order = 3
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model != 'deepseek/deepseek-v4.1-flash'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.google_gemini_3_1_flash_lite"
-title = "✓ Gemini 3.1 Flash Lite"
-group = "1_models"
-order = 4
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model == 'google/gemini-3.1-flash-lite'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.google_gemini_3_1_flash_lite"
-title = "Gemini 3.1 Flash Lite"
-group = "1_models"
-order = 4
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model != 'google/gemini-3.1-flash-lite'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.openai_gpt_4_1_nano"
-title = "✓ GPT-4.1 nano"
-group = "1_models"
-order = 5
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model == 'openai/gpt-4.1-nano'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.openai_gpt_4_1_nano"
-title = "GPT-4.1 nano"
-group = "1_models"
-order = 5
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model != 'openai/gpt-4.1-nano'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.anthropic_claude_haiku_5_5"
-title = "✓ Claude Haiku 5.5"
-group = "1_models"
-order = 6
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model == 'anthropic/claude-haiku-5.5'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.anthropic_claude_haiku_5_5"
-title = "Claude Haiku 5.5"
-group = "1_models"
-order = 6
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model != 'anthropic/claude-haiku-5.5'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.qwen_qwen_2_5_coder_32b_instruct"
-title = "✓ Qwen 2.5 Coder 32B"
-group = "1_models"
-order = 7
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model == 'qwen/qwen-2.5-coder-32b-instruct'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.use.qwen_qwen_2_5_coder_32b_instruct"
-title = "Qwen 2.5 Coder 32B"
-group = "1_models"
-order = 7
-when = "status_item == openrouter-ghost.ghost & openrouter-ghost.model != 'qwen/qwen-2.5-coder-32b-instruct'"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.pick_model"
-title = "All OpenRouter models…"
-group = "2_more"
-when = "status_item == openrouter-ghost.ghost"
-
-[[menus]]
-place = "status"
-command = "openrouter-ghost.toggle_suggestions"
-title = "Turn inline suggestions off / on"
-group = "3_toggle"
-when = "status_item == openrouter-ghost.ghost"
 [program]
 command = ["${plugin.dir}/bin/${platform.os}-${platform.arch}/openrouter-ghost${platform.exe}"]
 # Starts with the window and keeps running: its status item is how the model is picked.

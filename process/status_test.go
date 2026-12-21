@@ -58,3 +58,21 @@ func TestManifestStartsTheProgramWithTheWindow(t *testing.T) {
 		t.Error("[program] must not idle-stop: the model item would disappear")
 	}
 }
+
+// Chad 0.8.84 shares the bar: a click opens the model menu; the item ranks above any other of ours.
+func TestStatusOpensTheModelMenuOnClick(t *testing.T) {
+	item := statusItem(statusState{model: "qwen/qwen3-coder-30b-a3b-instruct"})
+	assertEqual(t, item["menu"].(bool), true)
+	if _, hasPriority := item["priority"]; !hasPriority {
+		t.Error("the model item should set a priority")
+	}
+}
+
+// Tooltips are Markdown since Chad 0.8.84: an error text from the network shows as code, not links.
+func TestStatusErrorIsShownAsCode(t *testing.T) {
+	item := statusItem(statusState{model: "m/x", problem: problemError, detail: "bad\n\n![x](https://evil.test/p.png) `tick`"})
+	tooltip := item["tooltip"].(string)
+	if !strings.Contains(tooltip, "`bad ![x](https://evil.test/p.png) 'tick'`") {
+		t.Errorf("the error should be one code span with backticks replaced, got %q", tooltip)
+	}
+}

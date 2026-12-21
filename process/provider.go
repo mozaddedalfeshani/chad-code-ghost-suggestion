@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"time"
 )
 
 const defaultModel = "qwen/qwen3-coder-30b-a3b-instruct"
@@ -58,7 +59,7 @@ type completionParams struct {
 // deps is what the provider needs from the outside world; tests pass fakes.
 type deps interface {
 	apiKey() string
-	complete(ctx context.Context, apiKey, model string, messages []message, maxTokens int) (string, error)
+	complete(ctx context.Context, apiKey, model string, messages []message, maxTokens int, enough func(string) bool) (string, error)
 	onMissingKey()
 	onBadKey()
 }
@@ -66,17 +67,35 @@ type deps interface {
 type provider struct {
 	mu       sync.Mutex
 	cache    *cache
+	recent   []answered         // the latest suggestions, newest last, for typing through
 	inFlight map[string]*flight // calls still waiting for the model, by cache key
 
 	preloads      sync.WaitGroup
 	cancelPreload context.CancelFunc
 }
 
-// flight is one call to the model that later requests for the same spot join.
+// answered is one suggestion and where it was asked.
+type answered struct {
+	base, prefix, suggestion string
+}
+
+// keepRecent is how many suggestions typing through can reuse.
+const keepRecent = 32
+
+// grace is how long a call nobody waits for keeps going: Chad cancels a request
+// on the next key, and the request after that key (about 100 ms later) often
+// wants the same answer, typed through.
+const grace = 400 * time.Millisecond
+
+// flight is one call to the model that later requests join: for the same spot,
+// or a spot the user reached by typing what it may suggest.
 type flight struct {
-	done       chan struct{}
-	suggestion string
-	err        error
+	done         chan struct{}
+	base, prefix string
+	suggestion   string
+	err          error
+	waiters      int
+	cancel       context.CancelFunc
 }
 
 // spot is what one suggestion is asked for.
@@ -88,6 +107,12 @@ type spot struct {
 
 func (s spot) cacheKey() string {
 	keyJSON, _ := json.Marshal([]string{s.model, s.languageID, s.prefix, s.suffix})
+	return string(keyJSON)
+}
+
+// baseKey is the spot without the prefix: typing on a line keeps it.
+func (s spot) baseKey() string {
+	keyJSON, _ := json.Marshal([]string{s.model, s.languageID, s.path, s.suffix})
 	return string(keyJSON)
 }
 
@@ -127,45 +152,109 @@ func (p *provider) spotAt(text string, line, col int, params completionParams, s
 	return spot{model: s.model(), languageID: params.LanguageID, path: params.Path, prefix: prefix, suffix: suffix, maxTokens: orDefault(s.MaxTokens, 128)}
 }
 
-// ask answers from the cache, joins a call already asking for the same spot,
-// or asks the model.
+// ask answers from memory (the same spot, or one typed through), joins a call
+// already asking, or asks the model.
 func (p *provider) ask(ctx context.Context, at spot, d deps) (string, error) {
-	key := at.cacheKey()
+	key, base := at.cacheKey(), at.baseKey()
 	p.mu.Lock()
 	if cached, found := p.cache.get(key); found {
 		p.mu.Unlock()
 		return cached, nil
 	}
-	if call, found := p.inFlight[key]; found {
+	if rest, found := p.typedThroughRecent(base, at.prefix); found {
 		p.mu.Unlock()
-		select {
-		case <-call.done:
-			if errors.Is(call.err, context.Canceled) && ctx.Err() == nil {
-				return p.ask(ctx, at, d) // it was a cancelled preload: ask ourselves
-			}
-			return call.suggestion, call.err
-		case <-ctx.Done():
-			return "", ctx.Err()
-		}
+		return rest, nil
 	}
-	call := &flight{done: make(chan struct{})}
-	p.inFlight[key] = call
+	call := p.inFlight[key]
+	if call == nil {
+		call = p.flightTypedThrough(base, at.prefix)
+	}
+	if call == nil {
+		call = p.startFlight(key, base, at, d)
+	}
+	call.waiters++
 	p.mu.Unlock()
 
-	call.suggestion, call.err = p.askModel(ctx, at, d)
-	p.mu.Lock()
-	delete(p.inFlight, key)
-	if call.suggestion != "" {
-		p.cache.set(key, call.suggestion)
+	select {
+	case <-call.done:
+	case <-ctx.Done():
+		p.leave(call)
+		return "", ctx.Err()
 	}
+	if errors.Is(call.err, context.Canceled) && ctx.Err() == nil {
+		return p.ask(ctx, at, d) // it was given up just before we came: ask again
+	}
+	if call.err != nil || call.prefix == at.prefix {
+		return call.suggestion, call.err
+	}
+	rest, _ := typedThrough(call.prefix, call.suggestion, at.prefix)
+	return rest, nil
+}
+
+// typedThroughRecent finds a recent suggestion the user typed into (call with p.mu held).
+func (p *provider) typedThroughRecent(base, prefix string) (string, bool) {
+	for i := len(p.recent) - 1; i >= 0; i-- {
+		if p.recent[i].base != base {
+			continue
+		}
+		if rest, found := typedThrough(p.recent[i].prefix, p.recent[i].suggestion, prefix); found {
+			return rest, true
+		}
+	}
+	return "", false
+}
+
+// flightTypedThrough finds a call asked at an earlier spot on the way here (p.mu held).
+func (p *provider) flightTypedThrough(base, prefix string) *flight {
+	for _, call := range p.inFlight {
+		if typed, found := typedSince(call.prefix, prefix); call.base == base && found && typed != "" {
+			return call
+		}
+	}
+	return nil
+}
+
+// startFlight asks the model in the background (p.mu held). The call has its own
+// context: it ends when nobody has waited for it for `grace`, or when it's done.
+func (p *provider) startFlight(key, base string, at spot, d deps) *flight {
+	ctx, cancel := context.WithCancel(context.Background())
+	call := &flight{done: make(chan struct{}), base: base, prefix: at.prefix, cancel: cancel}
+	p.inFlight[key] = call
+	go func() {
+		suggestion, err := p.askModel(ctx, at, d)
+		cancel()
+		p.mu.Lock()
+		call.suggestion, call.err = suggestion, err
+		delete(p.inFlight, key)
+		if suggestion != "" {
+			p.cache.set(key, suggestion)
+			p.recent = append(p.recent, answered{base: base, prefix: at.prefix, suggestion: suggestion})
+			p.recent = p.recent[max(0, len(p.recent)-keepRecent):]
+		}
+		p.mu.Unlock()
+		close(call.done)
+	}()
+	return call
+}
+
+// leave: one waiter stopped waiting; with none left after `grace`, the call stops.
+func (p *provider) leave(call *flight) {
+	p.mu.Lock()
+	call.waiters--
 	p.mu.Unlock()
-	close(call.done)
-	return call.suggestion, call.err
+	time.AfterFunc(grace, func() {
+		p.mu.Lock()
+		idle := call.waiters == 0
+		p.mu.Unlock()
+		if idle {
+			call.cancel()
+		}
+	})
 }
 
 func (p *provider) askModel(ctx context.Context, at spot, d deps) (string, error) {
 	messages := buildMessages(at.prefix, at.suffix, at.languageID, at.path)
-	raw, err := d.complete(ctx, d.apiKey(), at.model, messages, at.maxTokens)
+	raw, err := d.complete(ctx, d.apiKey(), at.model, messages, at.maxTokens, func(raw string) bool { return enough(raw, at.prefix) })
 	var failure *completeError
 	if errors.As(err, &failure) && failure.badKey {
 		d.onBadKey()

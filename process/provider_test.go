@@ -19,10 +19,17 @@ type fakeDeps struct {
 	gate       chan struct{} // when set, a call waits for it
 	missingKey int
 	badKey     int
+	cancels    int // calls that ended by their context
+}
+
+func (f *fakeDeps) cancelled() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cancels
 }
 
 func (f *fakeDeps) apiKey() string { return f.key }
-func (f *fakeDeps) complete(ctx context.Context, _, _ string, messages []message, _ int) (string, error) {
+func (f *fakeDeps) complete(ctx context.Context, _, _ string, messages []message, _ int, _ func(string) bool) (string, error) {
 	f.mu.Lock()
 	f.completes++
 	f.prompts = append(f.prompts, messages[len(messages)-1].Content)
@@ -32,6 +39,9 @@ func (f *fakeDeps) complete(ctx context.Context, _, _ string, messages []message
 		select {
 		case <-gate:
 		case <-ctx.Done():
+			f.mu.Lock()
+			f.cancels++
+			f.mu.Unlock()
 			return "", ctx.Err()
 		}
 	}

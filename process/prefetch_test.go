@@ -89,8 +89,8 @@ func TestARequestJoinsTheSameCallInFlight(t *testing.T) {
 	assertEqual(t, results[1], "b")
 }
 
-// A request that joined a preload which a newer preload then cancelled asks
-// for itself instead of coming back empty.
+// A request that joined a preload which a newer preload then cancelled keeps
+// that call going (it still waits for it): no empty answer, no second request.
 func TestARequestOutlivesACancelledPreload(t *testing.T) {
 	deps, p := newFake(), newProvider()
 	deps.gate = make(chan struct{})
@@ -106,9 +106,11 @@ func TestARequestOutlivesACancelledPreload(t *testing.T) {
 	}()
 	time.Sleep(50 * time.Millisecond) // it joins the preload
 	p.preload(elsewhere, deps)        // cancels the first preload
-	for deps.calls() < 3 {            // here, elsewhere, here again
-	}
+	waitFor(t, func() bool { return deps.calls() == 2 }) // here, elsewhere
+	time.Sleep(grace + 100*time.Millisecond)            // past the grace: still not cancelled
 	close(deps.gate)
 	assertEqual(t, <-result, "b")
 	p.waitForPreload()
+	assertEqual(t, deps.calls(), 2)
+	assertEqual(t, deps.cancelled(), 0)
 }

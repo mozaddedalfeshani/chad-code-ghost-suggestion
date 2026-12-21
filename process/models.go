@@ -1,8 +1,8 @@
 package main
 
-// The model picker: the status item's click opens it. Chad doesn't let a plugin
-// write the user's settings, so the pick is kept in Chad's plugin state and wins
-// over the Settings value until that value is changed.
+// The model picker: "All OpenRouter models…" in the model menu opens it. The pick
+// is kept in Chad's plugin state and wins over the Settings value until that value
+// is changed.
 
 import (
 	"regexp"

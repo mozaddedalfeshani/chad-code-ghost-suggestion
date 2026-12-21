@@ -1,0 +1,15 @@
+# The program fills the status item's and the ✦ button's model menus (menus/set),
+# and picking a model there keeps it in Chad's storage (the "state" permission).
+expect-notification menus/set {"place":"status","item":"ghost"}
+expect-notification menus/set {"place":"inline"}
+expect-notification ui/status {"id":"ghost","menu":true}
+edit main.py def add(a, b):\n
+menu status Codestral
+expect-request state/set {"key":"picked_model","value":"mistralai/codestral-2508"}
+expect-notification ui/status {"id":"ghost","text":"Codestral"}
+# Nothing the program asks Chad for is refused (permissions are checked since 0.8.84).
+answer Custom model id…
+answer openai/gpt-4o:free
+timeout 15000
+menu inline All OpenRouter models…
+expect-notification ui/status {"id":"ghost","text":"gpt-4o:free"}
