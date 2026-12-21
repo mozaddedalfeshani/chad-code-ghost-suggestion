@@ -6,9 +6,10 @@ import (
 	"testing"
 )
 
-// The status item's menu: every preset (✓ on the one in use), then all models, then on/off.
-func TestStatusMenuTicksTheModelInUse(t *testing.T) {
-	items := modelMenuItems("mistralai/codestral-2508", menuForStatus)
+// The ✦ button's menu: every preset (✓ on the one in use), then all models.
+// Chad adds its own on/off toggle last, so ours is left out.
+func TestInlineMenuTicksTheModelInUse(t *testing.T) {
+	items := modelMenuItems("mistralai/codestral-2508")
 	for i, preset := range presetModels {
 		item := items[i]
 		assertEqual(t, item["title"].(string), preset.name)
@@ -19,25 +20,14 @@ func TestStatusMenuTicksTheModelInUse(t *testing.T) {
 	if !strings.Contains(commands, "openrouter-ghost.pick_model") {
 		t.Error("the menu should offer all OpenRouter models")
 	}
-	if !strings.Contains(commands, "openrouter-ghost.toggle_suggestions") {
-		t.Error("the status menu should offer the on/off toggle")
-	}
-}
-
-// Chad's ✦ menu adds its own on/off toggle last, so ours is left out there.
-func TestInlineMenuLeavesTheToggleToChad(t *testing.T) {
-	commands := menuCommands(modelMenuItems("mistralai/codestral-2508", menuForInline))
 	if strings.Contains(commands, "openrouter-ghost.toggle_suggestions") {
 		t.Error("the ✦ menu already has Chad's on/off toggle")
-	}
-	if !strings.Contains(commands, "openrouter-ghost.pick_model") {
-		t.Error("the ✦ menu should offer all OpenRouter models")
 	}
 }
 
 // A model that isn't a preset is shown ticked, opening the full picker.
 func TestMenuShowsACustomModelInUse(t *testing.T) {
-	items := modelMenuItems("openai/gpt-4o:free", menuForStatus)
+	items := modelMenuItems("openai/gpt-4o:free")
 	for _, item := range items[:len(presetModels)] {
 		assertEqual(t, item["checked"].(bool), false)
 	}
@@ -47,15 +37,15 @@ func TestMenuShowsACustomModelInUse(t *testing.T) {
 	assertEqual(t, custom["checked"].(bool), true)
 }
 
-func TestModelMenuMessagesCoverTheStatusItemAndTheInlineButton(t *testing.T) {
-	messages := modelMenuMessages("mistralai/codestral-2508")
-	assertEqual(t, len(messages), 2)
-	status := messages[0]["params"].(map[string]any)
-	assertEqual(t, messages[0]["method"].(string), "menus/set")
-	assertEqual(t, status["place"].(string), "status")
-	assertEqual(t, status["item"].(string), "ghost")
-	inline := messages[1]["params"].(map[string]any)
-	assertEqual(t, inline["place"].(string), "inline")
+// One button, one menu: only ✦ gets it; the model name item is just text.
+func TestModelMenuGoesOnlyOnTheInlineButton(t *testing.T) {
+	message := modelMenuMessage("mistralai/codestral-2508")
+	assertEqual(t, message["method"].(string), "menus/set")
+	params := message["params"].(map[string]any)
+	assertEqual(t, params["place"].(string), "inline")
+	if _, hasItem := params["item"]; hasItem {
+		t.Error("the inline menu belongs to no status item")
+	}
 }
 
 // Every command a menu entry runs must be declared: Chad drops the others.
@@ -64,7 +54,7 @@ func TestManifestDeclaresEveryMenuCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, item := range modelMenuItems("x/y", menuForStatus) {
+	for _, item := range modelMenuItems("x/y") {
 		command, _ := item["command"].(string)
 		if command != "" && !strings.Contains(string(manifest), `id = "`+command+`"`) {
 			t.Errorf("plugin.toml should declare the command %s", command)

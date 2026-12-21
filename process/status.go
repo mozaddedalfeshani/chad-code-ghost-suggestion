@@ -42,15 +42,15 @@ func statusItem(state statusState) map[string]any {
 	}
 
 	icon := iconModel
-	tooltip := "OpenRouter Ghost · `" + state.model + "`\n\nClick to choose the model or turn suggestions off."
+	tooltip := "OpenRouter Ghost · `" + state.model + "`\n\nClick ✦ to choose the model or turn suggestions off."
 	if state.problem == problemError {
 		icon = iconWarning
 		tooltip += "\n\nLast error: " + markdownCode(state.detail)
 	}
-	// A click opens the model menu (menu.go, sent with menus/set).
+	// Only text: ✦ next to it opens the model menu (menu.go).
 	return map[string]any{
 		"id": "ghost", "text": statusText(state.model), "icon": icon, "spinner": state.busy,
-		"tooltip": tooltip, "menu": true, "priority": statusPriority,
+		"tooltip": tooltip, "priority": statusPriority,
 	}
 }
 

@@ -1,10 +1,9 @@
-# The program fills the status item's and the ✦ button's model menus (menus/set),
+# The program fills the ✦ button's model menu (menus/set); the model name is only text,
 # and picking a model there keeps it in Chad's storage (the "state" permission).
-expect-notification menus/set {"place":"status","item":"ghost"}
 expect-notification menus/set {"place":"inline"}
-expect-notification ui/status {"id":"ghost","menu":true}
+expect-notification ui/status {"id":"ghost","text":"Qwen3 Coder 30B","command":null,"menu":null}
 edit main.py def add(a, b):\n
-menu status Codestral
+menu inline Codestral
 expect-request state/set {"key":"picked_model","value":"mistralai/codestral-2508"}
 expect-notification ui/status {"id":"ghost","text":"Codestral"}
 # Nothing the program asks Chad for is refused (permissions are checked since 0.8.84).

@@ -104,10 +104,10 @@ func TestARequestOutlivesACancelledPreload(t *testing.T) {
 		suggestion, _ := p.ask(context.Background(), here, deps)
 		result <- suggestion
 	}()
-	time.Sleep(50 * time.Millisecond) // it joins the preload
-	p.preload(elsewhere, deps)        // cancels the first preload
+	time.Sleep(50 * time.Millisecond)                    // it joins the preload
+	p.preload(elsewhere, deps)                           // cancels the first preload
 	waitFor(t, func() bool { return deps.calls() == 2 }) // here, elsewhere
-	time.Sleep(grace + 100*time.Millisecond)            // past the grace: still not cancelled
+	time.Sleep(grace + 100*time.Millisecond)             // past the grace: still not cancelled
 	close(deps.gate)
 	assertEqual(t, <-result, "b")
 	p.waitForPreload()

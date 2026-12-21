@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	version = "0.5.0"
+	version = "0.5.1"
 
 	secretName = "openrouter_api_key"
 	// pickedModelKey is where Chad keeps the model chosen in the picker (every project).
@@ -74,10 +74,7 @@ func (a *app) showStatus() {
 	a.shownModel = state.model
 	a.mu.Unlock()
 	if modelChanged {
-		// The ✓ in the status and ✦ menus follows it.
-		for _, message := range modelMenuMessages(state.model) {
-			a.send(message)
-		}
+		a.send(modelMenuMessage(state.model)) // the ✓ in ✦'s menu follows it
 	}
 	a.send(map[string]any{"method": "ui/status", "params": statusItem(state)})
 }

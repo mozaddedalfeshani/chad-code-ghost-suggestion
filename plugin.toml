@@ -1,7 +1,7 @@
 [plugin]
 id = "openrouter-ghost"
 name = "OpenRouter Ghost"
-version = "0.5.0"
+version = "0.5.1"
 description = "Ghost-text code suggestions from any OpenRouter model. Tab accepts."
 authors = ["mozaddedalfeshani"]
 repository = "https://github.com/mozaddedalfeshani/chad-code-ghost-suggestion"

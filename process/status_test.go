@@ -59,10 +59,18 @@ func TestManifestStartsTheProgramWithTheWindow(t *testing.T) {
 	}
 }
 
-// Chad 0.8.84 shares the bar: a click opens the model menu; the item ranks above any other of ours.
-func TestStatusOpensTheModelMenuOnClick(t *testing.T) {
+// The model name is plain text next to ✦ (which opens the model menu): no click, no menu.
+func TestStatusModelNameIsJustText(t *testing.T) {
 	item := statusItem(statusState{model: "qwen/qwen3-coder-30b-a3b-instruct"})
-	assertEqual(t, item["menu"].(bool), true)
+	if _, clickable := item["command"]; clickable {
+		t.Error("the model name should not run a command")
+	}
+	if menu, _ := item["menu"].(bool); menu {
+		t.Error("the model name should not open a menu")
+	}
+	if !strings.Contains(item["tooltip"].(string), "✦") {
+		t.Error("the tooltip should point to ✦ for the model menu")
+	}
 	if _, hasPriority := item["priority"]; !hasPriority {
 		t.Error("the model item should set a priority")
 	}

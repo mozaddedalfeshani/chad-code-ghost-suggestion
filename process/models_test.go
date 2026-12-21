@@ -60,17 +60,6 @@ func TestSettingsModelChangeIsDetected(t *testing.T) {
 	assertEqual(t, modelSettingChanged(before, settings{Model: "a/b", CustomModel: "e/f"}), true)
 }
 
-// Without a command, a left click opens the item's status menu: the models.
-func TestStatusClickOpensTheModelMenu(t *testing.T) {
-	item := statusItem(statusState{model: "m/x"})
-	if _, hasCommand := item["command"]; hasCommand {
-		t.Errorf("the model item must have no command, so a click opens its menu: %v", item)
-	}
-	if !strings.Contains(item["tooltip"].(string), "Click to choose") {
-		t.Errorf("tooltip should say a click chooses the model, got %q", item["tooltip"])
-	}
-}
-
 func TestEachPresetHasItsOwnCommand(t *testing.T) {
 	assertEqual(t, presetCommandID("qwen/qwen3-coder-30b-a3b-instruct"), "openrouter-ghost.use.qwen_qwen3_coder_30b_a3b_instruct")
 	seen := map[string]bool{}
