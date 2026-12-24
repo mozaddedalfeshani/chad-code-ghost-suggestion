@@ -21,6 +21,7 @@ type settings struct {
 	LinesBefore *int   `json:"lines_before"`
 	LinesAfter  *int   `json:"lines_after"`
 	Prefetch    *bool  `json:"prefetch"`
+	NextEdit    *bool  `json:"next_edit"`
 }
 
 // model is the dropdown's model, or the typed id when "Custom" is picked.

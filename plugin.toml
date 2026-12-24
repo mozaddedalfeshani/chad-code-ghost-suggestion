@@ -1,7 +1,7 @@
 [plugin]
 id = "openrouter-ghost"
 name = "OpenRouter Ghost"
-version = "0.5.1"
+version = "0.6.0"
 description = "Ghost-text code suggestions from any OpenRouter model. Tab accepts."
 authors = ["mozaddedalfeshani"]
 repository = "https://github.com/mozaddedalfeshani/chad-code-ghost-suggestion"
@@ -50,6 +50,13 @@ default = true
 key = "prefetch"
 title = "Preload the next suggestion"
 description = "While a suggestion shows, ask for the one after it in the background, so it appears at once after Tab. Uses up to twice the requests."
+type = "bool"
+default = true
+
+[[settings]]
+key = "next_edit"
+title = "Suggest the next edit"
+description = "After you change something, look for other places in the file that must change too. Tab jumps there, Tab again accepts. One more request per edit."
 type = "bool"
 default = true
 
@@ -131,6 +138,8 @@ title = "OpenRouter Ghost: Use Qwen 2.5 Coder 32B"
 command = ["${plugin.dir}/bin/${platform.os}-${platform.arch}/openrouter-ghost${platform.exe}"]
 # Starts with the window and keeps running: its status item is how the model is picked.
 start_when = "true"
+# Next edits: changes elsewhere in the file that the user accepts or rejects.
+edit_proposals = true
 
 [[providers]]
 kind = "inlineCompletion"

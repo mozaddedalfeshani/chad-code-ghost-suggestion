@@ -23,6 +23,12 @@ Suggestions run only in folders you trust: in a restricted folder the program do
 
 Keys: Tab accepts, ⌥\\ asks now, ⌥] / ⌥[ next / previous, Esc dismisses.
 
+## Next edit
+
+Change something, and the plugin looks for other places in the file that must change with it: the uses of a name you renamed, calls whose arguments changed. Each shows as a diff in place, or as a hint at the end of your line (`↓ 40  Next edit  Tab`) when it's off screen. **Tab jumps there, Tab again accepts**, and the next Tab goes to the next one. Ghost text at the cursor takes Tab first.
+
+Reject with `<leader>ax` (Neovim style) or ⌘⇧Y (Standard style); a rejected edit isn't proposed again until the plugin restarts. At most 5 at a time. It runs in the background, so ghost text never waits for it. Turn it off with `next_edit = false`.
+
 For development: clone, build (below), then `chad plugin install . --link` and `:PluginReload` after edits.
 
 ## Speed
@@ -44,6 +50,7 @@ For an even quicker feel, lower Chad's pause before asking: `[editor] inline_sug
 | `custom_model` | `""` | Any OpenRouter model id, used when `model` is **Custom**. |
 | `automatic` | `true` | `false`: only when you press ⌥\\ (saves quota). |
 | `prefetch` | `true` | While a suggestion shows, the next one (as if you pressed Tab) is asked for in the background, so it appears at once after Tab. Up to twice the requests; `false` saves quota. |
+| `next_edit` | `true` | After an edit, propose the other changes it calls for ([Next edit](#next-edit)). One more request per edit; `false` saves quota. |
 | `max_tokens` | `128` | |
 | `lines_before` / `lines_after` | `80` / `30` | How much of the file is sent. |
 
@@ -55,6 +62,7 @@ Reasoning models work but are slow for ghost text.
 
 On each pause in typing, up to `lines_before + lines_after` lines around the cursor and the file name go to OpenRouter (and the model's provider).
 Files like `.env*`, `*.pem`, `*.key`, `id_rsa`, `.npmrc`, `credentials.json` are never sent.
+With `next_edit` on, a second request after an edit carries up to `lines_before` lines on each side of the cursor and your last 5 changes in that file (their old and new lines). To know what changed first, the plugin reads the saved file from disk.
 The key is kept in Chad's secret store, never in settings or logs.
 
 ## Build and test
@@ -68,6 +76,7 @@ go build -o ../bin/macos-aarch64/openrouter-ghost .       # your platform: bin/<
 cd .. && chad plugin check . && chad plugin test .         # manifest check + program contract test
 # live speed check against OpenRouter (a few cents): old vs new request, typing through
 (cd process && OPENROUTER_API_KEY=... go test -tags live -run TestLiveSpeed -v .)
+(cd process && OPENROUTER_API_KEY=... go test -tags live -run TestLiveNextEdit -v .)   # are next edits right?
 chad plugin test . --script tests/chad/model-menu.chad      # scripted session: model menus, picks, permissions
 ```
 

@@ -1,0 +1,8 @@
+# Live (needs OPENROUTER_API_KEY in the environment, costs under a cent):
+# renaming a variable proposes the change where it's used.
+#   chad plugin test . --script tests/chad/next-edit-live.chad --root tests/chad/next-edit-project
+timeout 15000
+edit cart.py
+cursor 2 11
+type _sum
+expect-request edits/propose {"path":"cart.py","label":"Next edit"}

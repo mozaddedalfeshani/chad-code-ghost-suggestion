@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	version = "0.5.1"
+	version = "0.6.0"
 
 	secretName = "openrouter_api_key"
 	// pickedModelKey is where Chad keeps the model chosen in the picker (every project).
@@ -44,12 +44,13 @@ type answer struct {
 }
 
 type app struct {
-	outMu    sync.Mutex
-	out      io.Writer // Chad's stdin: os.Stdout (tests: a buffer)
-	nextID   atomic.Int64
-	pending  sync.Map // our request id -> chan answer
-	running  sync.Map // Chad's request id -> context.CancelFunc
-	provider *provider
+	outMu     sync.Mutex
+	out       io.Writer // Chad's stdin: os.Stdout (tests: a buffer)
+	nextID    atomic.Int64
+	pending   sync.Map // our request id -> chan answer
+	running   sync.Map // Chad's request id -> context.CancelFunc
+	provider  *provider
+	nextEdits *nextEditor
 
 	mu               sync.Mutex
 	settings         settings
@@ -288,6 +289,7 @@ func (a *app) inlineCompletion(id json.RawMessage, rawParams json.RawMessage) {
 	json.Unmarshal(rawParams, &params)
 	ctx, cancel := context.WithCancel(context.Background())
 	a.running.Store(string(id), cancel)
+	a.nextEdits.textSeen(params, a.effectiveSettings(), requestDeps{app: a})
 
 	go func() {
 		defer func() {
@@ -514,8 +516,16 @@ func (a *app) handle(message incoming) {
 		}
 		json.Unmarshal(message.Params, &params)
 		a.executeCommand(message.ID, params.Command)
+	case "edits/didResolve":
+		var params struct {
+			ID      string `json:"id"`
+			Outcome string `json:"outcome"`
+		}
+		json.Unmarshal(message.Params, &params)
+		a.nextEdits.resolved(params.ID, params.Outcome)
 	case "settings/didChange":
 		a.setSettings(message.Params, false)
+		a.nextEdits.settingsChanged()
 		a.showStatus()
 	case "shutdown":
 		a.respond(message.ID, nil)
@@ -530,6 +540,7 @@ func (a *app) handle(message incoming) {
 
 func main() {
 	a := &app{provider: newProvider()}
+	a.nextEdits = newNextEditor(a)
 	reader := bufio.NewReader(os.Stdin)
 	for {
 		body, err := readMessage(reader)
